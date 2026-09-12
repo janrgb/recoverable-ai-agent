@@ -56,6 +56,24 @@ The actions described in the next section will fall under one of two categories:
 
     - **DELETE**: a new row inserted into **changes**
 
+- Dependencies
+
+    - Same-Row Dependencies
+
+        - Primary keys identical
+
+        - Op IDs different
+
+        - One Op done later than other
+
+    - Cross-Table Dependencies (Foreign Key Relationships)
+
+        - Find all tables related to it
+
+        - Join A **changes** with related B **changes**
+
+        - Filter where <same-row dependencies rule>
+
 ## Summary Table
 
 ---------------------------------------------------
