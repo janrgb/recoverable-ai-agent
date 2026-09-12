@@ -20,6 +20,8 @@ The actions described in the next section will fall under one of two categories:
 
 **Category**: Configuration / File Changes
 
+**Article**: https://www.trail-ml.com/blog/agent-cow
+
 
 
 ## Summary Table
