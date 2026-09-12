@@ -2,9 +2,9 @@
 
 ## Table
 
-------------------------
-| Risk Level | Administrative Operations | Primary Mechanism | Fallback Strategy |
-------------------------
+--------------------------------------------------------------
+| Risk Level | Administrative Operations | Primary Mechanism |
+|------------|---------------------------|-------------------|
 | Low | | | |
 | Medium | | | |
 | High | | | |
