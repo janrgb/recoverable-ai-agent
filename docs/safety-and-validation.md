@@ -4,15 +4,25 @@
 
 ### Action Classes
 
+The actions described in the next section will fall under one of two categories:
+
 - Configuration + File Changes
 
     - Backup, CoW, or filesystem snapshot + validation.
 
 - Irreversible external effects
 
-    - Require approval before final action rather than rely on rollback
+    - Require approval (**HITL**) before final action rather than rely on rollback
 
-## Table
+## Actions
+
+### Copy-On-Write
+
+**Category**: Configuration / File Changes
+
+
+
+## Summary Table
 
 --------------------------------------------------------------
 | Risk Level | Administrative Operations | Primary Mechanism |
