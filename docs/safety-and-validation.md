@@ -5,8 +5,11 @@
 ### Action Classes
 
 - Configuration + File Changes
+
     - Backup, CoW, or filesystem snapshot + validation.
+
 - Irreversible external effects
+
     - Require approval before final action rather than rely on rollback
 
 ## Table
