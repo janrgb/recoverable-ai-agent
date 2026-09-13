@@ -74,6 +74,52 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
 - **Mechanism**: [Service Health Check](#service-health-check)
 
+### Database Create
+
+**Category**: Configuration + File Changes
+
+**Severity**: Low
+
+- **Intention**: correctly create a database record.
+
+- **Risks**:
+
+    - incorrectly create a database record.
+
+    - create a database record with the wrong info.
+
+- **Mechanism**: [Copy-On-Write](#copy-on-write)
+
+### Database Delete
+
+**Category**: Irreversible external effects
+
+**Severity**: High
+
+- **Intention**: correctly delete a database record.
+
+- **Risks**:
+
+    - incorrectly delete a database record.
+
+- **Mechanism**: [Copy-On-Write](#copy-on-write)
+
+### Database Update
+
+**Category**: Configuration + File Changes
+
+**Severity**: Low
+
+- **Intention**: correctly update a database record.
+
+- **Risks**:
+
+    - incorrectly update a database record.
+
+    - update a database record with the wrong info.
+
+- **Mechanism**: [Copy-On-Write](#copy-on-write)
+
 ### API Payload Construction
 
 **Category**: Irreversible external effect
@@ -106,7 +152,7 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
 ### Copy-On-Write
 
-**Category**: Configuration / File Changes
+**Actions**: Generic File Update via `echo`, Generic File / Directory Deletion via `rmdir` or `rm`, Database operations
 
 **Article**: https://www.trail-ml.com/blog/agent-cow
 
@@ -161,6 +207,10 @@ The mechanisms described later on will aim to safely execute the aforementioned 
         - Join A **changes** with related B **changes**
 
         - Filter where <same-row dependencies rule>
+
+### Transactional Execution
+
+**Category**: 
 
 ## Summary Table
 
