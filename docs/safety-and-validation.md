@@ -16,17 +16,91 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
 ## Actions
 
-### File Creation
+### Generic File / Directory Creation via `mkdir` or `touch`
 
 **Category**: Configuration + File Changes
 
-- **Intention**: file created.
+**Severity**: Low
+
+- **Intention**: file created in correct directory.
 
 - **Risks**: 
 
     - created in wrong directory.
 
+- **Mechanism**: [Path Linting](#path-linting)
+
+### Generic File Update via `echo`
+
+**Category**: Configuration + File Changes
+
+**Severity**: Low
+
+- **Intention**: correct update applied to correct file.
+
+- **Risks**:
+
+    - wrong update applied.
+
 - **Mechanism**: [Copy-On-Write](#copy-on-write)
+
+### Generic File / Directory Deletion via `rmdir` or `rm`
+
+**Category**: Irreversible External Effects
+
+**Severity**: High
+
+- **Intention**: correctly deletes file or directory.
+
+- **Risks**:
+
+    - wrongly deletes file or directory, causing data loss.
+
+- **Mechanism**: [Copy-On-Write](#copy-on-write)
+
+### Configuration File Change
+
+**Category**: Configuration + File Changes
+
+**Severity**: Medium
+
+- **Intention**: correctly change configuration and configuration functional.
+
+- **Risks**:
+
+    - wrongly change configuration.
+
+    - configuration nonfunctional.
+
+- **Mechanism**: [Service Health Check](#service-health-check)
+
+### API Payload Construction
+
+**Category**: Irreversible external effect
+
+**Severity**: High
+
+- **Intention**: correctly execute an API function with the proper payload.
+
+- **Risks**:
+
+    - produce a faulty payload.
+
+- **Mechanism**: [Shadow Execution](#shadow-execution)
+
+### Multi-Step External Tool Calls
+
+**Category**: Varies. Depends on tools called.
+
+**Severity**: Medium
+
+- **Intention**: correctly execute all steps in sequence in one go.
+
+- **Risks**:
+
+    - fail on a step mid-run, causing incomplete or corrupted state.
+
+- **Mechanism**: [Transactional Execution](#transactional-execution)
 
 ## Mechanisms for Safe Execution
 
