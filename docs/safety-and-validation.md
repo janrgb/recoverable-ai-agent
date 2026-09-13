@@ -156,6 +156,8 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
 **Article**: https://www.trail-ml.com/blog/agent-cow
 
+**Tools**: [agentcow](https://github.com/trail-ml/agent-cow-python), [agentfs](https://github.com/tursodatabase/agentfs)
+
 - In Software Development, an agent can make changes locally and then be inspected by a developer before pushing the change to the main codebase. Copy-on-Write offers a similar workflow, but for **databases**.
 
 - Agent changes are stored in a **separate** table, appearing merged into a view with the original data (the user is tricked). At the end of the session, the changes can be visualized in a dependency graph and committed.
