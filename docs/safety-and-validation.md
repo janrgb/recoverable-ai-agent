@@ -8,13 +8,27 @@ The actions described in the next section will fall under one of two categories:
 
 - Configuration + File Changes
 
-    - Backup, CoW, or filesystem snapshot + validation.
-
 - Irreversible external effects
 
-    - Require approval (**HITL**) before final action rather than rely on rollback
+### Mechanisms
+
+The mechanisms described later on will aim to safely execute the aforementioned actions.
 
 ## Actions
+
+### File Creation
+
+**Category**: Configuration + File Changes
+
+- **Intention**: file created.
+
+- **Risks**: 
+
+    - created in wrong directory.
+
+- **Mechanism**: [Copy-On-Write](#copy-on-write)
+
+## Mechanisms for Safe Execution
 
 ### Copy-On-Write
 
