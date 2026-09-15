@@ -248,6 +248,22 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
     2. Call `update_dns` with the old IP to reset the DNS record.
 
+### Shadow Execution
+
+**Actions**: API Payload Construction
+
+**Article**: https://botnet.com/resources/ops-what-is-shadow-runs
+
+**Tools**: 
+
+- Shadow Execution involves running an ai agent in parallel with a production system to see how it performs relative to the production system. The agent does not make any production
+  changes during the shadow execution process. It writes what it would do to a log file, which would then be analyzed by someone to determine the agent's accuracy at the task.
+
+- This mechanism can be used to analyze API Payload Construction. Suppose we have an API that accepts some JSON as a payload and then returns some value. Perhaps it takes two ints and
+  just returns the addition of the two numbers. An AI could hallucinate the payload construction by replacing one of the ints with a string. Without a shadow execution, we'd put in the
+  bad data and receive bad output. With shadow execution, we can use a normal parsing program that runs in parallel with the AI and constructs the same payload. This would never fail,
+  so we can use it as a benchmark during the production phase of AI development.
+
 ## Summary Table
 
 ---------------------------------------------------
