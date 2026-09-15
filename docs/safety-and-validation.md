@@ -210,6 +210,26 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
         - Filter where <same-row dependencies rule>
 
+### Human-In-The-Loop (HITL)
+
+**Actions**: Everything
+
+**Article**: https://www.elementum.ai/blog/human-in-the-loop-agentic-ai
+
+**Tools**: 
+
+- HITL is not a strategy on its own. It is considered the **last line of defense** in agentic systems. It will be used throughout all of the agent's actions.
+
+    - When the agent runs a command to edit a file, the command will be presented to the user for review.
+
+    - When the agent runs a command to edit a database, the command will be presented to the user for review.
+
+    - When the agent runs a service health check and it succeeds, the edits will be presented to the user for review.
+
+    - When the agent does transactional execution, the human will approve the final changes if all three commands succeed.
+
+- HITL has the highest overhead cost as it de-automates the pipeline entirely. However, it must be integrated because we treat the agent as fallible.
+
 ### Path Linting
 
 **Actions**: Generic File / Directory Creation via `mkdir` or `touch`
