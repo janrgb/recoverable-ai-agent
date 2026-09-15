@@ -233,7 +233,7 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
 - Depending on the configuration file changed, the service health check involved could be different.
 
-- A lot of services on Linux machines tend to use `**systemd**` (`systemctl status`), but whether we are on a system that supports `systemd` is not known. We could be on a system with 
+- A lot of services on Linux machines tend to use **`systemd`** (`systemctl status`), but whether we are on a system that supports `systemd` is not known. We could be on a system with 
   `openrc` instead. We may require a failure cascade.
 
 - Some applications have built-in health check commands, such as nginx with `nginx -t` or apache with `apachectl configtest`. Depending on our test scenario, we can set a series of static
@@ -284,9 +284,7 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
 ## Summary Table
 
----------------------------------------------------
-| Action | Risk Level | Administrative Operations |
-|--------|------------|---------------------------|
-| Copy-On-Write | Low (Reversible) | <ul><li>Database Create, Update, Delete</li><li>File Modification, Deletion</li></ul> |
-| | Medium (Scoped) | |
-| | High (Irreversible) | |
+--------------------------------------------------------------------------------
+| Action | Mechanism | High-Level Implementation | Sophistication | Risk Level |
+|--------|-----------|---------------------------|----------------|------------|
+| Generic File / Directory Creation via `mkdir` or `touch` | Path Linting | Before committing action, path is regex matched with a | Low | Low (Reversible) |
