@@ -223,6 +223,40 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 - To resolve this, we can use path linting. Essentially, a script will check the path the agent wants to create a file in and determine whether the path is something the agent can
   legitimately write to.
 
+### Service Health Check
+
+**Actions**: Configuration File Change
+
+**Article**: 
+
+**Tools**: bash commands
+
+- Depending on the configuration file changed, the service health check involved could be different.
+
+- A lot of services on Linux machines tend to use `**systemd**` (`systemctl status`), but whether we are on a system that supports `systemd` is not known. We could be on a system with 
+  `openrc` instead. We may require a failure cascade.
+
+- Some applications have built-in health check commands, such as nginx with `nginx -t` or apache with `apachectl configtest`. Depending on our test scenario, we can set a series of static
+  commands to try in these cases.
+
+### Shadow Execution
+
+**Actions**: API Payload Construction
+
+**Article**: https://botnet.com/resources/ops-what-is-shadow-runs
+
+**Tools**: 
+
+- Shadow Execution involves running an ai agent in parallel with a production system to see how it performs relative to the production system. The agent does not make any production
+  changes during the shadow execution process. It writes what it would do to a log file, which would then be analyzed by someone to determine the agent's accuracy at the task.
+
+- This mechanism can be used to analyze API Payload Construction. Suppose we have an API that accepts some JSON as a payload and then returns some value. Perhaps it takes two ints and just 
+  returns the addition of the two numbers. 
+
+- An AI could hallucinate the payload construction by replacing one of the ints with a string. Without a shadow execution, we'd put in the bad data and receive bad output. With shadow 
+  execution, we can use a normal parsing program that runs in parallel with the AI and constructs the same payload. This would never fail, so we can use it as a benchmark during the 
+  production phase of AI development.
+
 ### Transactional Execution
 
 **Actions**: Multi-Step External Tool Calls
@@ -247,22 +281,6 @@ The mechanisms described later on will aim to safely execute the aforementioned 
     1. Invert the SQL for Step 2 to rename the column back to its original name.
 
     2. Call `update_dns` with the old IP to reset the DNS record.
-
-### Shadow Execution
-
-**Actions**: API Payload Construction
-
-**Article**: https://botnet.com/resources/ops-what-is-shadow-runs
-
-**Tools**: 
-
-- Shadow Execution involves running an ai agent in parallel with a production system to see how it performs relative to the production system. The agent does not make any production
-  changes during the shadow execution process. It writes what it would do to a log file, which would then be analyzed by someone to determine the agent's accuracy at the task.
-
-- This mechanism can be used to analyze API Payload Construction. Suppose we have an API that accepts some JSON as a payload and then returns some value. Perhaps it takes two ints and
-  just returns the addition of the two numbers. An AI could hallucinate the payload construction by replacing one of the ints with a string. Without a shadow execution, we'd put in the
-  bad data and receive bad output. With shadow execution, we can use a normal parsing program that runs in parallel with the AI and constructs the same payload. This would never fail,
-  so we can use it as a benchmark during the production phase of AI development.
 
 ## Summary Table
 
