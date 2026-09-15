@@ -304,7 +304,6 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
 ## Summary Table
 
--------------------------------------------------------------------------------------------------
 | Action | Mechanism | High-Level Implementation | Sophistication | Risk Level | HITL Required? |
 |--------|-----------|---------------------------|----------------|------------|----------------|
 | Generic File / Directory Creation via `mkdir` or `touch` | Path Linting | Before committing action, path is regex matched against an allowlist of paths for the agent (project root). If we fail to match against any acceptable paths, the file will not be created. | Low | Low (Reversible) | No |
