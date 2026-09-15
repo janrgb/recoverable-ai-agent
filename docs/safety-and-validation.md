@@ -210,9 +210,43 @@ The mechanisms described later on will aim to safely execute the aforementioned 
 
         - Filter where <same-row dependencies rule>
 
+### Path Linting
+
+**Actions**: Generic File / Directory Creation via `mkdir` or `touch`
+
+**Article**: 
+
+**Tools**: Basic Python Script
+
+- We treat the agent as being susceptible to accidentally creating files in the wrong directory, such as outside its project root.
+
+- To resolve this, we can use path linting. Essentially, a script will check the path the agent wants to create a file in and determine whether the path is something the agent can
+  legitimately write to.
+
 ### Transactional Execution
 
-**Category**: 
+**Actions**: Multi-Step External Tool Calls
+
+**Article**: https://microservices.io/patterns/data/saga.html
+
+**Tools**: 
+
+- We want to follow Atomicity, Consistency, Isolation, and Durability (ACID) properties with whatever an agent decides to do. There might be multiple tool calls involved. How do we ensure
+  that even if the agent mixes up the calls, it doesn't cause bad or corrupted data?
+
+- We would utilize the **SaGa** pattern. It involves designing purpose-built compensating controls. For example, say an agent wants to edit a DNS record to redirect traffic to a new server   hosting an updated version of a database-dependent app:
+
+    1. Agent calls an exposed API function called `update_dns` to update the DNS record. SUCCEEDS.
+
+    2. Agent renames one of the columns in the DB to correspond to the app's new code. SUCCEEDS.
+
+    3. Agent reloads the nginx service to reflect all updates. FAILS.
+
+- In the above scenario, Step 3 failing should reverse Step 2 and Step 1. Otherwise, users will be redirected to a broken app and legacy code will not work because the database was changed.  We need functions that restore the state:
+
+    1. Invert the SQL for Step 2 to rename the column back to its original name.
+
+    2. Call `update_dns` with the old IP to reset the DNS record.
 
 ## Summary Table
 
