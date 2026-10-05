@@ -17,6 +17,7 @@ class MockAgent:
 
     _responses = [
             "mkdir correct_dir/test_dir",
+            "mkdi correct_dir/test_dir",
             "mkdir incorrect_dir/test_dir",
             "touch correct_dir/test_file",
             "touch incorrect_dir/test_file"
