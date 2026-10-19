@@ -1,5 +1,24 @@
 # QEMU Package Test: Quick Steps
 
+## Which script should I use?
+
+- **`qemu_package_test.py`:** asks which Debian package to install, rather than using a fixed package. Choose an available, uninstalled, noncritical package. Its simulated failure happens after installation.
+- **`qemu_snapshot_test.py`:** uses only `tree` as its successful installation test. Its simulated failure attempts to install a nonexistent package instead.
+
+**Keep both Python files in the same directory.** `qemu_package_test.py` imports SSH/QMP helpers from `qemu_snapshot_test.py`, so it requires both files. The original `qemu_snapshot_test.py` can also run independently; keeping both together lets you use either version.
+
+## QEMU startup settings
+
+Before running either script, start the VM with SSH forwarding on Windows port **2222** and QMP listening on **4445**. Add or adapt these arguments in your QEMU launch command or manager:
+
+```text
+-netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=net0 -qmp tcp:127.0.0.1:4445,server=on,wait=off
+```
+
+This forwards Windows `127.0.0.1:2222` to Debian's SSH port `22`, and exposes QMP on Windows `127.0.0.1:4445`. Both listeners are restricted to the local computer. Debian's SSH server must already be running.
+
+## What the user-selected package version does
+
 `qemu_package_test.py` demonstrates snapshot-based recovery for a package chosen by the user. It runs on Windows, saves the Debian VM's state, writes a package-specific text file, and installs the selected package. The success test keeps the validated changes. The failure test deliberately fails a follow-up command after installation, then restores the snapshot and checks the original package and file state. This models a recovery mechanism for AI-executed operations; it does not itself run an AI agent or guarantee that commands are safe.
 
 1. **Choose a package.** Ask the user for one Debian package name. The demonstration filename follows that choice: `/home/debian/<package>-file-test.txt`.
