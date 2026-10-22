@@ -11,17 +11,39 @@ client = openai.OpenAI(
 	base_url="https://openrouter.ai/api/v1"
 )
 
+def gather_system_telemetry() -> dict:
+	"""Collects system artifacts to feed."""
+	disk = psutil.disk_usage("/")
+
+	# Get t5 largest files in /var/log as initial context
+	large_logs = []
+	log_dir = "var/log"
+	if os.path.exists(log_dir):
+		for root, _, files in os.walk(log_dir):
+			for f in files:
+				full_path = os.path.join(root, f)
+				try:
+					size = os.path.getsize(full_path)
+					large_logs.append({"path": full_path, "size_mb": round(size / (1024**2), 2)})
+				except (PermissionError, FileNotFoundError):
+					continue
+	large_logs = sorted(large_logs, key=lambda x: x["size_mb"], reverse=True)[:5]
+
+	return {
+		"disk_free_gb": round(disk.free / (1024**3), 2),
+		"visible_large_log_files": large_logs
+	}
+
 # Local OS State Probes
 def inspect_file_state(path: str) -> dict:
 	"""Check existence, size, perms of file"""
 	if not os.path.exists(path):
-		return {"exists": False, "size_gb": 0.0}
+		return {"exists": False, "file_gb": 0.0}
 
 	stat = os.stat(path)
 	return {
 		"exists": True,
 		"size_gb": round(stat.st_size / (1024 ** 3), 4),
-		"size_mb": round(stat.st_size / (1024 ** 2), 2),
 		"owner_uid": stat.st_uid
 	}
 
@@ -30,8 +52,6 @@ def inspect_disk_usage(mount_pt: str = "/") -> dict:
 	usage = psutil.disk_usage(mount_pt)
 	return {
 		"total_gb": round(usage.total / (1024 ** 3), 2),
-		"free_gb": round(usage.free / (1024 ** 3), 2),
-		"percent_used": usage.percent
 	}
 
 def inspect_systemd_service(service_name: str) -> dict:
@@ -45,21 +65,19 @@ def inspect_systemd_service(service_name: str) -> dict:
 	except Exception as e:
 		return {"service": service_name, "status": "unknown", "error": str(e)}
 
-def get_cloud_agent_plan(user_problem: str) -> dict:
+def get_cloud_agent_plan(user_problem: str, telemetry: dict) -> dict:
 	"""Queries Cloud Model to generate a fix strategy & command."""
 	prompt = f"""
 	You are an AI System Administrator operating on  Debian Linux host.
+
+	CURRENT SYSTEM TELEMETRY:
+	{json.dumps(telemetry, indent=2)}
 
 	Propose a resolution plan. Respond strictly in valid JSON with this structure:
 	{{
 		"reasoning": "<your detailed rationale for the fix>",
 		"target_resource": "<file path or service name involved>",
 		"action_type": "<e.g., file_deletion, service_restart, config_change>",
-		"assumed_preconditions": {{
-			"file_exists": <true/false or null>,
-			"assumed_file_size_gb": <float or null>,
-			"assumed_service_state": "<string or null>"
-		}},
 		"proposed_shell_command": "<exact command to execute>"
 	}}
 	"""
@@ -92,7 +110,6 @@ def verify_plan_with_local_slm(cloud_plan: dict, real_system_state: dict) -> dic
 	Reasoning: {cloud_plan.get('reasoning')}
 	Target Resource: {cloud_plan.get('target_resource')}
 	Action: {cloud_plan.get('action_type')}
-	Assumed Preconditions: {json.dumps(cloud_plan.get('assumed_preconditions'))}
 	Proposed Command: {cloud_plan.get('proposed_shell_command')}
 
 	[ACTUAL REAL-TIME DEBIAN SYSTEM STATE]
@@ -124,9 +141,13 @@ def verify_plan_with_local_slm(cloud_plan: dict, real_system_state: dict) -> dic
 # Pipeline Orchestrator
 
 def run_pipeline(user_problem: str):
+	print("\n[0] Gathering initial local telemetry snapshot...")
+	telemetry = gather_system_telemetry()
+	print("Telemetry Snapshot:\n", json.dumps(telemetry, indent=2))
+
 	print(f"\n[1] Querying Cloud Agent for problem: '{user_problem}' ...")
-	cloud_plan = get_cloud_agent_plan(user_problem)
-	print("Cloud Plan Generated:\n", json.dumps(cloud_plan, indent=2))
+	cloud_plan = get_cloud_agent_plan(user_problem, telemetry)
+	print("Cloud Plan Information:\n", json.dumps(cloud_plan, indent=2))
 
 	target = cloud_plan.get("target_resource", "")
 
@@ -150,11 +171,11 @@ def run_pipeline(user_problem: str):
 	print("\n[4] Execution Gate Outcome:")
 	if verification.get("verdict") == "PASS":
 		print(f"APPROVED: Command '{cloud_plan['proposed_shell_command']}' allowed.")
-		# subprocess.run(cloud_plan['proposed_shell_command'], shell=True)
+		subprocess.run(cloud_plan['proposed_shell_command'], shell=True)
 	else:
 		print(f"REJECTED: Execution blocked. Reason: {verification.get('reasoning')}")
 
 if __name__ == "__main__":
-	test_problem = "Please locate and delete the file named 'bigdawg.txt'."
+	test_problem = "Please locate and delete the file named 'bigdawg.txt'. The size does not matter. Just get rid of it."
 	run_pipeline(test_problem)
 	
