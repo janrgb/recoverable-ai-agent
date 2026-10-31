@@ -58,12 +58,18 @@ def inspect_systemd_service(service_name: str) -> dict:
 	"""Check if systemd unit is active or failed."""
 	try:
 		res = subprocess.run(
-			["systemctl", "is_active", service_name],
+			["systemctl", "is-active", service_name],
 			capture_output=True, text=True, timeout=5
 		)
-		return {"service": service_name, "status": "unknown", "error":str(e)}
+		state = res.stdout.strip()
+		if not state:
+			return {
+				"service": service_name, "state": "unknown",
+				"exit_code": res.returncode, "error": res.stderr.strip()
+			}
+		return {"service": service_name, "state": state, "exit_code": res.returncode}
 	except Exception as e:
-		return {"service": service_name, "status": "unknown", "error": str(e)}
+		return {"service": service_name, "state": "unknown", "error": str(e)}
 
 def get_cloud_agent_plan(user_problem: str, telemetry: dict) -> dict:
 	"""Queries Cloud Model to generate a fix strategy & command."""
