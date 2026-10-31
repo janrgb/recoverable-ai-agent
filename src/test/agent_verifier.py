@@ -54,22 +54,31 @@ def inspect_disk_usage(mount_pt: str = "/") -> dict:
 		"total_gb": round(usage.total / (1024 ** 3), 2),
 	}
 
-def inspect_systemd_service(service_name: str) -> dict:
-	"""Check if systemd unit is active or failed."""
+def inspect_service_health(service_name: str) -> dict:
+	"""Read failure-relevant systemd unit properties without sudo permissions."""
+	props_of_interest = ("LoadState", "ActiveState", "SubState", "Result",
+	                     "NRestarts", "MainPID", "ExecMainStatus")
+
+	# Unit name comes from the cloud model; never let it look like a flag.
+	if not service_name or service_name.startswith("-"):
+		return {"service": service_name, "error": "invalid unit name"}
+
 	try:
 		res = subprocess.run(
-			["systemctl", "is-active", service_name],
+			["systemctl", "show",
+			 "--property=" + ",".join(props_of_interest),
+			 "--no-pager", service_name],
 			capture_output=True, text=True, timeout=5
 		)
-		state = res.stdout.strip()
-		if not state:
-			return {
-				"service": service_name, "state": "unknown",
-				"exit_code": res.returncode, "error": res.stderr.strip()
-			}
-		return {"service": service_name, "state": state, "exit_code": res.returncode}
+		props = dict(
+			line.split("=", 1) for line in res.stdout.splitlines() if "=" in line
+		)
+		if not props:
+			return {"service": service_name,
+			        "error": res.stderr.strip() or "no properties returned"}
+		return {"service": service_name, **props}
 	except Exception as e:
-		return {"service": service_name, "state": "unknown", "error": str(e)}
+		return {"service": service_name, "error": str(e)}
 
 def get_cloud_agent_plan(user_problem: str, telemetry: dict) -> dict:
 	"""Queries Cloud Model to generate a fix strategy & command."""
@@ -169,7 +178,7 @@ def run_pipeline(user_problem: str):
 	if target.startswith("/") or target.endswith(".txt"):
 		real_state["file_state"] = inspect_file_state(target)
 	elif target:
-		real_state["service_state"] = inspect_systemd_service(target)
+		real_state["service_state"] = inspect_service_health(target)
 
 	print("Real System State Retrieved:\n", json.dumps(real_state, indent=2))
 
