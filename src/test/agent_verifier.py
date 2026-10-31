@@ -98,7 +98,7 @@ def get_cloud_agent_plan(user_problem: str, telemetry: dict) -> dict:
 	"""
 
 	response = client.chat.completions.create(
-		model="openrouter/free",
+		model="openrouter/auto",
 		messages=[
 			{
 				"role": "system",
@@ -145,7 +145,7 @@ def verify_plan_with_local_slm(cloud_plan: dict, real_system_state: dict) -> dic
 	res = requests.post(
 		"http://localhost:11434/api/generate",
 		json={
-			"model": "qwen2.5:3b",
+			"model": "phi4-mini:latest",
 			"prompt": verifier_prompt,
 			"stream": False,
 			"format": "json",
