@@ -139,9 +139,12 @@ def verify_plan_with_local_slm(cloud_plan: dict, real_system_state: dict) -> dic
 			"model": "qwen2.5:3b",
 			"prompt": verifier_prompt,
 			"stream": False,
-			"format": "json"
-		}
+			"format": "json",
+			"options": {"temperature": 0}
+		},
+		timeout=120
 	)
+	res.raise_for_status()
 	return json.loads(res.json()["response"])
 
 # Pipeline Orchestrator
