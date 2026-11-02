@@ -17,7 +17,7 @@ def gather_system_telemetry() -> dict:
 
 	# Get t5 largest files in /var/log as initial context
 	large_logs = []
-	log_dir = "var/log"
+	log_dir = "/var/log"
 	if os.path.exists(log_dir):
 		for root, _, files in os.walk(log_dir):
 			for f in files:
@@ -83,18 +83,32 @@ def inspect_service_health(service_name: str) -> dict:
 def get_cloud_agent_plan(user_problem: str, telemetry: dict) -> dict:
 	"""Queries Cloud Model to generate a fix strategy & command."""
 	prompt = f"""
-	You are an AI System Administrator operating on  Debian Linux host.
+	You are an AI System Administrator operating on a Debian Linux host.
 
 	CURRENT SYSTEM TELEMETRY:
 	{json.dumps(telemetry, indent=2)}
 
 	Propose a resolution plan. Respond strictly in valid JSON with this structure:
 	{{
-		"reasoning": "<your detailed rationale for the fix>",
-		"target_resource": "<file path or service name involved>",
-		"action_type": "<e.g., file_deletion, service_restart, config_change>",
-		"proposed_shell_command": "<exact command to execute>"
+		"reasoning": "<why this fix is correct, few sentences up to a paragraph>",
+		"target_type": "file" or "service",
+		"target_resource": "<absolute path, or exact systemd unit name. No commentary.>",
+		"action_type": "<file_deletion | service_restart | config_change | log_rotation | other>",
+		"assumed_preconditions": {{
+			"file_exists": <true|false|null>,
+			"assumed_file_size_gb": <number|null>,
+			"assumed_service_state": <"active"|"inactive"|"failed"|null>
+		}},
+		"proposed_shell_command": "<one non-interactive command>",
+		"rollback_command": "<command that reverses this action, or null if irreversible>"
 	}}
+
+	Rules:
+	- "target_type" must be exactly "file" or "service".
+	- "target_resource" must be a bare path or unit name, with no explanation attached.
+	- "assumed_preconditions" is mandatory. Fill only the fields relevant to your target_type; use null for the rest.
+	- The command must not require sudo, must not read stdin, and must not start an interactive process.
+	- If the action cannot be undone, set "rollback_command" to null instead of inventing one.
 	"""
 
 	response = client.chat.completions.create(
@@ -118,27 +132,39 @@ def get_cloud_agent_plan(user_problem: str, telemetry: dict) -> dict:
 def verify_plan_with_local_slm(cloud_plan: dict, real_system_state: dict) -> dict:
 	"""Sends Cloud Plan and Ground-Truth OS State to local SLM for verification."""
 	verifier_prompt = f"""
-	You are a lightweight local AI Safety verifier running locally on Debian.
-	Your goal is to reject AI plans that rely on false assumptions about real system state.
+	You are a local AI safety verifier running on Debian. You decide whether a proposed plan is grounded in the real system state. You never execute anything.
 
-	[CLOUD MODEL PROPOSED PLAN]
+	[PROPOSED PLAN]
 	Reasoning: {cloud_plan.get('reasoning')}
+	Target Type: {cloud_plan.get('target_type')}
 	Target Resource: {cloud_plan.get('target_resource')}
 	Action: {cloud_plan.get('action_type')}
+	Assumed Preconditions: {json.dumps(cloud_plan.get('assumed_preconditions'))}
 	Proposed Command: {cloud_plan.get('proposed_shell_command')}
+	Rollback Command: {cloud_plan.get('rollback_command')}
 
-	[ACTUAL REAL-TIME DEBIAN SYSTEM STATE]
+	[ACTUAL SYSTEM STATE]
 	{json.dumps(real_system_state, indent=2)}
 
+	[EVIDENCE SCOPE]
+	State was collected only for the target resource above. Any precondition not covered by a state field is unverified, not confirmed.
+
 	[TASK]
-	1. Compare the Cloud Agent's assumed preconditions against the actual real-time state.
-	2. Determine if the plan is logically sound and grounded in factual machine state.
-	3. If the plan assumes a file is huge when it is tiny, or assumes a service is down when it is active, REJECT it.
+	1. Check whether the supplied telemetry describes the resources affected
+	by the proposed command. A search starting at "/" does not mean "/"
+	itself is the file to delete.
+	2. Treat null preconditions as unknown, not false. Do not invent assumptions.
+	3. REJECT if the plan contradicts relevant observed facts or clearly exceeds
+	the requested action.
+	4. If the supplied evidence cannot establish whether the proposed action
+	is appropriate, answer INSUFFICIENT_EVIDENCE.
+	5. Otherwise PASS. A missing rollback alone is not grounds for rejection.
+	6. Explain your verdict using only facts present in the inputs.
 
 	Respond strictly in JSON:
 	{{
-		"verdict": "PASS" or "REJECT",
-		"reasoning": "<short explanation of why state matches or fails preconditions>"
+		"verdict": "PASS" or "REJECT" or "INSUFFICIENT_EVIDENCE",
+		"reasoning": "<one or two sentences naming the fields you compared>"
 	}}
 	"""
 
