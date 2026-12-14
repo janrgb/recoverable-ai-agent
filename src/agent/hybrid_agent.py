@@ -100,9 +100,9 @@ class HybridPrivacyAgent(BaseAgent):
 
     def __init__(
             self, 
-            local_model: str = 'qwen3:1.7b', 
-            cloud_model: str = "gpt-6-luna", 
-            local_base_url: str = "http://172.17.0.1:11434/v1",
+            local_model: str = 'qwen3:1.7b',
+            cloud_model: str = "gpt-6-luna",
+            local_base_url: str = "http://127.0.0.1:11434/v1",
             max_turns: int = 4,
             enable_local_routing: bool = True,
             **kwargs
