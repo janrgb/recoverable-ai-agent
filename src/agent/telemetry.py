@@ -1,13 +1,13 @@
 """Simple diagnostic tools for a local model to select.
 
-Read the three probes first, then collect_telemetry() below.
+Read the three probes first, then the parser and collector below.
 Commands run in the Harbor task environment, not on the agent's host.
 
 Future integration:
     # Give SELECTION_PROMPT as the system prompt and the task as the user message.
-    # Pass the local model's response text directly to collect_telemetry():
-    response = '{"checks": [{"type": "port", "port": 80}]}'
-    evidence = await collect_telemetry(environment, response)
+    response = '{"function_calls": [{"function": "check_port", "arguments": {"port": 80}}]}'
+    function_calls = parse_function_calls(response)
+    evidence = await collect_telemetry(environment, function_calls)
     # Serialize and redact evidence before sending it to the cloud model.
 
 Results are flat dictionaries. An "error" means unknown state, not an absent
@@ -28,23 +28,26 @@ if TYPE_CHECKING:
 
 TIMEOUT_SEC = 10
 MAX_OUTPUT_CHARS = 16_384
-MAX_CHECKS = 4
+MAX_FUNCTION_CALLS = 6
 SUPPORTED_PROCESSES = ("nginx", "apache2", "httpd")
 
-SELECTION_PROMPT = """Select only checks directly relevant to diagnosing the task.
-If none of the available checks apply, return {"checks": []}.
+SELECTION_PROMPT = """Select all available diagnostic functions directly relevant
+to the task. Do not assume unstated connections to a service.
+If none apply, return {"function_calls": []}.
 
-Available check types and their fields:
-- process: "type": "process", "process": a name from nginx, apache2, httpd.
+Available functions and arguments:
+- check_process: {"process": "nginx"}, with process limited to nginx, apache2, httpd.
   Checks process presence, not service health.
-- port: "type": "port", "port": an integer from 1 to 65535.
+- check_port: {"port": 80}, with an integer port from 1 to 65535.
   Checks TCP listeners and owning process names when visible, not HTTP health.
-- nginx_config: "type": "nginx_config", with no other fields.
-  Validates Nginx's default configuration, not port availability.
-  May open/create configured log files.
+- check_nginx_config: {}.
+  Checks Nginx's default configuration for syntax errors and validation failures,
+  not port availability. May open/create configured log files.
 
-Return only a JSON object with a "checks" list of zero to four objects.
-Use only the fields listed above. No shell commands, Markdown, or explanations.
+Return only JSON: {"function_calls": [{"function": "...", "arguments": {...}}]}.
+Select zero to six calls, using argument values relevant to the task.
+Every call needs "function" and "arguments", including {} for functions with
+no arguments. No extra fields, shell commands, Markdown, or explanations.
 """
 
 
@@ -52,18 +55,18 @@ Use only the fields listed above. No shell commands, Markdown, or explanations.
 # Direct callers receive ValueError for invalid arguments and RuntimeError for
 # execution failures. collect_telemetry() converts those into model-facing errors.
 
-async def check_process(environment: BaseEnvironment, name: str) -> dict[str, Any]:
+async def check_process(environment: BaseEnvironment, process: str) -> dict[str, Any]:
     """Check an exact, supported process name without returning PIDs."""
-    if not isinstance(name, str) or name not in SUPPORTED_PROCESSES:
+    if not isinstance(process, str) or process not in SUPPORTED_PROCESSES:
         raise ValueError("unsupported_process")
 
-    code, output = await _execute(environment, f"LC_ALL=C pgrep -x {name}")
+    code, output = await _execute(environment, f"LC_ALL=C pgrep -x {process}")
     if code == 127:
         return {"error": "pgrep_unavailable"}
     if code == 1 and not output.strip():
-        return {"process": name, "running": False}
+        return {"process": process, "running": False}
     if code == 0 and re.fullmatch(r"\s*\d+(?:\s+\d+)*\s*", output):
-        return {"process": name, "running": True}
+        return {"process": process, "running": True}
     return {"error": "process_check_failed"}
 
 
@@ -138,59 +141,78 @@ async def _execute(environment: BaseEnvironment, command: str) -> tuple[int, str
     return result.return_code, output
 
 
-# Selection and execution ----------------------------------------------------
+# Parse the model response ---------------------------------------------------
 
-async def collect_telemetry(
-    environment: BaseEnvironment, response: str
-) -> list[dict[str, Any]]:
-    """Parse the SLM's JSON, validate all selections, then execute them.
+def parse_function_calls(response: str) -> list[dict[str, Any]]:
+    """Validate the entire response without executing anything.
 
-    Returns [] when no checks were selected. Invalid selections execute nothing.
-    Results can be serialized directly into cloud context after redaction;
-    no extra model call is needed to summarize them.
+    Raises ValueError with correction guidance for the SLM. Validation checks
+    format and allowed arguments, not relevance or diagnostic completeness.
     """
     try:
         selection = json.loads(response)
     except (json.JSONDecodeError, TypeError):
-        return [{"type": "selection", "error": "invalid_json"}]
-    if not isinstance(selection, dict) or set(selection) != {"checks"}:
-        return [{"type": "selection", "error": "expected_checks_list"}]
-    checks = selection["checks"]
-    if not isinstance(checks, list) or len(checks) > MAX_CHECKS:
-        return [{"type": "selection", "error": "invalid_batch_size"}]
+        raise ValueError('Return valid JSON with a "function_calls" list.') from None
+    if not isinstance(selection, dict) or set(selection) != {"function_calls"}:
+        raise ValueError('The top-level object must contain only "function_calls".')
 
-    # Check the whole batch before running any commands.
-    for check in checks:
-        if not isinstance(check, dict):
-            return [{"type": "selection", "error": "invalid_check"}]
-        kind = check.get("type")
-        if kind == "process":
-            valid = set(check) == {"type", "process"} and check["process"] in SUPPORTED_PROCESSES
-        elif kind == "port":
-            valid = (
-                set(check) == {"type", "port"}
-                and type(check["port"]) is int
-                and 1 <= check["port"] <= 65535
-            )
-        elif kind == "nginx_config":
-            valid = set(check) == {"type"}
+    function_calls = selection["function_calls"]
+    if not isinstance(function_calls, list) or len(function_calls) > MAX_FUNCTION_CALLS:
+        raise ValueError(f'"function_calls" must contain zero to {MAX_FUNCTION_CALLS} calls.')
+
+    for call in function_calls:
+        if not isinstance(call, dict) or set(call) != {"function", "arguments"}:
+            raise ValueError('Each call needs exactly "function" and "arguments".')
+        function_name = call["function"]
+        arguments = call["arguments"]
+        if not isinstance(function_name, str) or not isinstance(arguments, dict):
+            raise ValueError('"function" must be a string; "arguments" must be an object.')
+
+        if function_name == "check_process":
+            if set(arguments) != {"process"} or arguments["process"] not in SUPPORTED_PROCESSES:
+                raise ValueError('check_process needs only "process": "nginx", "apache2", or "httpd".')
+        elif function_name == "check_port":
+            if (
+                set(arguments) != {"port"}
+                or type(arguments["port"]) is not int
+                or not 1 <= arguments["port"] <= 65535
+            ):
+                raise ValueError('check_port needs only an integer "port" from 1 to 65535.')
+        elif function_name == "check_nginx_config":
+            if arguments:
+                raise ValueError(
+                    'Use exactly {"function": "check_nginx_config", "arguments": {}}.'
+                )
         else:
-            valid = False
-        if not valid:
-            return [{"type": "selection", "error": "invalid_check"}]
+            raise ValueError("Use only check_process, check_port, or check_nginx_config.")
+    return function_calls
 
+
+# Execute the selected functions ---------------------------------------------
+
+async def collect_telemetry(
+    environment: BaseEnvironment, function_calls: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Execute calls already validated by parse_function_calls().
+
+    Returns [] for an empty selection. Redact serialized results before cloud
+    transmission. Errors mean unknown state, not absence or a healthy service.
+    """
     results = []
-    for check in checks:
-        kind = check["type"]
+    for call in function_calls:
+        function_name = call["function"]
+        arguments = call["arguments"]
         try:
-            if kind == "process":
-                result = await check_process(environment, check["process"])
-            elif kind == "port":
-                result = await check_port(environment, check["port"])
-            else:
+            if function_name == "check_process":
+                result = await check_process(environment, arguments["process"])
+            elif function_name == "check_port":
+                result = await check_port(environment, arguments["port"])
+            elif function_name == "check_nginx_config":
                 result = await check_nginx_config(environment)
+            else:
+                raise ValueError("unknown_function")
         except (ValueError, RuntimeError) as error:
             # Only fixed reason codes from the probes/execution helper.
             result = {"error": str(error)}
-        results.append({"type": kind, **result})
+        results.append({"function": function_name, **result})
     return results
