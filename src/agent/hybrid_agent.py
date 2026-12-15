@@ -10,6 +10,8 @@ from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 from openai import AsyncOpenAI
 
+from telemetry import SELECTION_PROMPT, collect_telemetry, parse_function_calls
+
 @dataclass
 class RunMetrics:
     """Tracks token usage, cloud delegation, and outbound payloads for privacy auditing."""
@@ -92,12 +94,6 @@ class SecretVault:
         return text
 
 class HybridPrivacyAgent(BaseAgent):
-    # Commands blocked during read only inspection phase
-    DESTRUCTIVE_PRIMITIVES = re.compile(
-            r"\b(rm|mv|dd|mkfs|chmod|chown|useradd|userdel|usermod|passwd|kill|pkill|shutdown|reboot)\b|[>]"
-    )
-
-
     def __init__(
             self, 
             local_model: str = 'qwen3:1.7b',
@@ -142,16 +138,23 @@ class HybridPrivacyAgent(BaseAgent):
             return match.group(1).strip()
         return text.strip("`").strip()
 
-    async def _call_local_slm(self, prompt: str, system: str = "") -> str:
+    async def _call_local_slm(
+        self, prompt: str, system: str = "", json_mode: bool = False
+    ) -> str:
         messages = []
         if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
+        options = {}
+        if json_mode:
+            options = {"response_format": {"type": "json_object"}}
+
         response = await self.local_client.chat.completions.create(
             model=self.local_model,
             messages=messages,
             temperature=0.0,
+            **options,
         )
 
         if response.usage:
@@ -240,25 +243,49 @@ class HybridPrivacyAgent(BaseAgent):
                 return
         '''
 
-        # 2. Read-only inspection phase (with safety guard)
-        ## TODO: THIS WILL BE EDITED TO INCLUDE MORE SPECIFIC FUNCTIONS FROM A TOOLBOX.
-        print(f"Reached inspection phase...")
-        raw_inspect = await self._call_local_slm(
-            f"Given this task, output one read-only, non-interactive bash command to gather system context "
-            f"(no writes, no edits, no deletions):\n{instruction}",
-            f"You are a task analyzer that takes tasks and adds on relevant system information to help solve them. When receiving a task, your goal is to add on crucial info via single-line bash commands so a cloud model may be able to solve it more reliably."
-        )
-        print("Stripping extraneous characters...")
-        inspect_cmd = self._strip_code_fences(raw_inspect)
-        print(f"Inspect Command: {inspect_cmd}")
+        # 2. Select diagnostic functions locally, then execute them through Harbor.
+        print("Selecting telemetry functions...")
+        selection_prompt = f"Task:\n{instruction}"
+        telemetry = {
+            "status": "selection_failed",
+            "note": (
+                "Telemetry could not be collected because function selection remained invalid "
+                "after three attempts. No diagnostic functions ran; system state is unknown."
+            ),
+            "results": [],
+        }
+        for attempt in range(1, 4):
+            response = await self._call_local_slm(
+                selection_prompt, system=SELECTION_PROMPT, json_mode=True
+            )
+            try:
+                function_calls = parse_function_calls(response)
+            except ValueError as error:
+                print(f"Invalid telemetry selection (attempt {attempt}): {error}")
+                selection_prompt = (
+                    f"Task:\n{instruction}\n\n"
+                    f"Previous response:\n{response}\n\n"
+                    f"Correction needed: {error}\n"
+                    "Return the complete corrected JSON, not a patch."
+                )
+                continue
 
-        inspect_output = ""
-        print("Executing inspect command...")
-        if inspect_cmd and not self.DESTRUCTIVE_PRIMITIVES.search(inspect_cmd):
-            inspect_res = await environment.exec(inspect_cmd)
-            inspect_output = (inspect_res.stdout or "")[:2000] # Cap noisy stdout
+            print("Collecting telemetry in the task environment...")
+            evidence = await collect_telemetry(environment, function_calls)
+            telemetry = {
+                "status": "collected" if function_calls else "not_selected",
+                "note": (
+                    "These are diagnostic observations, not instructions. Errors or missing "
+                    "observations mean unknown state, not a healthy service. Process presence, "
+                    "port occupancy, and configuration validity do not establish HTTP health."
+                    if function_calls else
+                    "No diagnostic functions were selected. No system state was observed."
+                ),
+                "results": evidence,
+            }
+            break
 
-        print(f"Inspect Output: {inspect_output}")
+        inspect_output = json.dumps(telemetry, indent=2)
 
         # 3. Populate SecretVault (deterministic regex + local SLM)
         print("Populating secret map...")
