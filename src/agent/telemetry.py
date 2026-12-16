@@ -14,6 +14,8 @@ Results are flat dictionaries. An "error" means unknown state, not an absent
 process or a free port. Process presence and port occupancy do not prove health.
 Raw command output is parsed locally and is never returned as evidence.
 Harbor may still retain raw output in its local execution records.
+PIDs are snapshots that can become stale or be reused; they do not authorize
+termination. Process-name matches alone do not establish port ownership.
 """
 
 from __future__ import annotations
@@ -37,9 +39,9 @@ If none apply, return {"function_calls": []}.
 
 Available functions and arguments:
 - check_process: {"process": "nginx"}, with process limited to nginx, apache2, httpd.
-  Checks process presence, not service health.
+  Returns process presence and matching PIDs, not service health.
 - check_port: {"port": 80}, with an integer port from 1 to 65535.
-  Checks TCP listeners and owning process names when visible, not HTTP health.
+  Returns TCP listeners and owning process names/PIDs when visible, not HTTP health.
 - check_nginx_config: {}.
   Checks Nginx's default configuration for syntax errors and validation failures,
   not port availability. May open/create configured log files.
@@ -56,7 +58,7 @@ no arguments. No extra fields, shell commands, Markdown, or explanations.
 # execution failures. collect_telemetry() converts those into model-facing errors.
 
 async def check_process(environment: BaseEnvironment, process: str) -> dict[str, Any]:
-    """Check an exact, supported process name without returning PIDs."""
+    """Return presence and PIDs for an exact, supported process name."""
     if not isinstance(process, str) or process not in SUPPORTED_PROCESSES:
         raise ValueError("unsupported_process")
 
@@ -64,18 +66,19 @@ async def check_process(environment: BaseEnvironment, process: str) -> dict[str,
     if code == 127:
         return {"error": "pgrep_unavailable"}
     if code == 1 and not output.strip():
-        return {"process": process, "running": False}
+        return {"process": process, "running": False, "pids": []}
     if code == 0 and re.fullmatch(r"\s*\d+(?:\s+\d+)*\s*", output):
-        return {"process": process, "running": True}
+        pids = [int(pid) for pid in output.split()]
+        return {"process": process, "running": True, "pids": pids}
     return {"error": "process_check_failed"}
 
 
 async def check_port(environment: BaseEnvironment, port: int) -> dict[str, Any]:
-    """Check TCP listeners and process names, without returning PIDs or addresses.
+    """Return TCP listener owners and PIDs without disclosing addresses.
 
     Ownership often requires root privileges. Missing process information is
     reported as unknown, never inferred from a separate process-presence check.
-    Process names may be sensitive; redact evidence before cloud transmission.
+    Process information may be sensitive; redact evidence before cloud transmission.
     """
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("invalid_port")
@@ -87,17 +90,22 @@ async def check_port(environment: BaseEnvironment, port: int) -> dict[str, Any]:
         return {"error": "port_check_failed"}
 
     listeners = [line for line in output.splitlines() if line.strip()]
-    owners = set()
+    owners = []
     for line in listeners:
         if line.split()[0] != "LISTEN":
             return {"error": "unrecognized_listener_output"}
-        process_names = re.findall(r'\("([^"\n]+)",pid=\d+', line)
-        if not process_names:
-            owners.add("unknown")
-        owners.update(process_names)
+        matches = re.findall(r'\("([^"\n]+)",pid=(\d+)', line)
+        if not matches:
+            owner = {"process": "unknown", "pid": None}
+            if owner not in owners:
+                owners.append(owner)
+        for process, pid in matches:
+            owner = {"process": process, "pid": int(pid)}
+            if owner not in owners:
+                owners.append(owner)
 
-    result = {"port": port, "listening": bool(listeners), "owners": sorted(owners)}
-    if "unknown" in owners:
+    result = {"port": port, "listening": bool(listeners), "owners": owners}
+    if any(owner["pid"] is None for owner in owners):
         result["note"] = "Process ownership is not visible; elevated permissions may be needed."
     return result
 
