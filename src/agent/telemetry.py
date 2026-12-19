@@ -1,21 +1,15 @@
-"""Simple diagnostic tools for a local model to select.
+"""Diagnostic functions selected by the local model.
 
-Read the three probes first, then the parser and collector below.
-Commands run in the Harbor task environment, not on the agent's host.
+The model selects functions; Python validates and executes them through the
+supplied environment. hybrid_agent.py uses Harbor's task container, while
+try_telemetry.py can run them locally.
 
-Future integration:
-    # Give SELECTION_PROMPT as the system prompt and the task as the user message.
-    response = '{"function_calls": [{"function": "check_port", "arguments": {"port": 80}}]}'
-    function_calls = parse_function_calls(response)
-    evidence = await collect_telemetry(environment, function_calls)
-    # Serialize and redact evidence before sending it to the cloud model.
+Results contain summarized observations, not raw command output.
+Errors mean unknown state. Process presence, port occupancy, and valid
+configuration do not prove service health.
 
-Results are flat dictionaries. An "error" means unknown state, not an absent
-process or a free port. Process presence and port occupancy do not prove health.
-Raw command output is parsed locally and is never returned as evidence.
-Harbor may still retain raw output in its local execution records.
-PIDs are snapshots that can become stale or be reused; they do not authorize
-termination. Process-name matches alone do not establish port ownership.
+PIDs can become stale or be reused. Identifying a process does not authorize
+stopping it. Redact evidence before sending it to the cloud.
 """
 
 from __future__ import annotations
@@ -53,7 +47,7 @@ no arguments. No extra fields, shell commands, Markdown, or explanations.
 """
 
 
-# Probes ---------------------------------------------------------------------
+# Diagnostic functions ---------------------------------------------------------------------
 # Direct callers receive ValueError for invalid arguments and RuntimeError for
 # execution failures. collect_telemetry() converts those into model-facing errors.
 

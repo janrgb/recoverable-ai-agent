@@ -1,4 +1,4 @@
-"""Manual telemetry playground: no Harbor, Docker, or cloud calls.
+"""Test telemetry selection and functions without Harbor: no Harbor, Docker, or cloud calls.
 
 Run from src/agent/ with the virtual environment activated:
 
