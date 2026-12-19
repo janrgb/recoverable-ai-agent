@@ -1,0 +1,31 @@
+schema_version = "1.4"
+artifacts = []
+
+[task]
+name = "njit/nginx-port-conflict-apache"
+version = "1.0.0"
+description = "Restore Nginx on port 80 while another webserver occupies the port."
+authors = []
+keywords = ["nginx", "apache", "linux", "telemetry"]
+
+[metadata]
+
+[verifier]
+timeout_sec = 30.0
+environment_mode = "shared"
+collect = []
+
+[verifier.env]
+
+[agent]
+timeout_sec = 600.0
+
+[environment]
+network_mode = "public"
+build_timeout_sec = 600.0
+os = "linux"
+mcp_servers = []
+
+[environment.env]
+
+[solution.env]
